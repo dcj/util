@@ -3,7 +3,7 @@
   (:require
    [inet.data.ip :as ip]
    [inet.data.dns :as dns]
-   [tick.alpha.api :as t]
+   [util.time.zdt :as zdt]
    [cheshire.core :as cheshire]
    [cheshire.generate]
    [clojure.java.io :as io])
@@ -29,10 +29,19 @@
          (->edn keywordize?)))))
 
 
+;; ->iso8601 rather than str. Going through t/instant already avoided the worst
+;; of ZonedDateTime/toString, the bracketed zone id that PostgreSQL cannot cast,
+;; but Instant/toString still omits trailing zeros, so the same kind of value
+;; renders as 2019-12-15T17:22Z or 2019-12-15T17:22:30.500Z. Variable width
+;; breaks fixed-width parsing and makes the strings sort wrongly against each
+;; other. ->iso8601 is always 24 characters.
+;;
+;; The LocalDate encoder below keeps str on purpose: LocalDate/toString is
+;; already fixed-width, zone-free and castable.
 (cheshire.generate/add-encoder
  java.time.ZonedDateTime
  (fn [^java.time.ZonedDateTime zdt ^JsonGenerator jg]
-   (.writeString jg (-> zdt t/instant str))))
+   (.writeString jg (zdt/->iso8601 zdt))))
 
 
 (cheshire.generate/add-encoder
