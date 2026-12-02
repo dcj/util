@@ -1,7 +1,6 @@
 (ns util.time.zdt
   "Utilities for dealing with ZonedDateTime"
   (:require [tick.core :as t]
-            [tick.alpha.interval :as t.i]
             [tick.timezone]))
 
 
@@ -13,21 +12,24 @@
 
 
 (defn ->ems
+  "`x` as epoch milliseconds.
+
+  Taken from the instant directly. Measuring an interval from the epoch instead
+  THREW for anything before 1970, because an interval must run forwards:
+  (->es (create-date-time \"UTC\" 1960 1 1 0 0)) raised \"Interval must span
+  between two times, the first must be before the second\". `es->` accepted
+  those same negative values, so the round trip was asymmetric."
   [x]
-  (->> x
-       t/instant
-       (t.i/new-interval (t/epoch))
-       t/duration
-       t/millis))
+  (.toEpochMilli (t/instant x)))
 
 
 (defn ->es
+  "`x` as epoch seconds, truncated toward the epoch.
+
+  Sub-second precision is lost, so this is not a round trip for a value
+  carrying millis: use `->ems` where that matters."
   [x]
-  (->> x
-       t/instant
-       (t.i/new-interval (t/epoch))
-       t/duration
-       t/seconds))
+  (.getEpochSecond (t/instant x)))
 
 
 (defn ems->
@@ -47,6 +49,12 @@
 
 
 (defn iso8601->
+  "An ISO-8601 string as a ZonedDateTime.
+
+  A string carrying only an offset yields a zone of that OFFSET rather than a
+  region, so \"2021-07-01T00:00:00-07:00\" comes back at -07:00, not at
+  America/Los_Angeles. An offset cannot resolve DST, so pass the result through
+  `t/in` with a region where later arithmetic needs one."
   [s]
   (t/zoned-date-time s))
 
@@ -66,10 +74,51 @@
 
 
 (defn end-of-day
+  "The last whole second of a day, 23:59:59 in `tz`.
+
+  INCLUSIVE, AND A SECOND SHORT. Paired with `start-of-day` it gives a closed
+  interval that omits everything after 23:59:59, so a value carrying millis in
+  that final second falls in no day at all. Correct only where the data is
+  whole seconds.
+
+  Prefer `day-interval`, which is half-open and has neither that gap nor the
+  overlap that extending this to the next midnight inclusively would create."
   ([year month day]
    (end-of-day "UTC" year month day))
   ([tz year month day]
    (create-date-time tz year month day 23 59 59)))
+
+
+(defn start-of-next-day
+  "Midnight beginning the day after `year`-`month`-`day`, in `tz`.
+
+  Rolls over a month and a year, and resolves DST the way `start-of-day` does,
+  so the span between the two is 23 or 25 hours where the zone changes offset."
+  ([year month day]
+   (start-of-next-day "UTC" year month day))
+  ([tz year month day]
+   (let [d (t/date (t/new-date year month day))
+         n (.plusDays d 1)]
+     (create-date-time tz (t/int (t/year n)) (t/int (t/month n)) (t/day-of-month n) 0 0))))
+
+
+(defn day-interval
+  "One local day as a HALF-OPEN pair, [start end), both ZonedDateTime in `tz`.
+
+  The only day boundary with neither defect. A closed day ending 23:59:59 drops
+  anything in that last second; a closed day ending at the next midnight counts
+  that midnight in two days. Half-open gives every instant exactly one day,
+  which is also what tick's intervals do: consecutive days relate as `:meets`,
+  touching without overlapping.
+
+  `end` is the NEXT day's midnight and is excluded, so compare with < rather
+  than <=. In PostgreSQL it corresponds to tstzrange(start, end), whose default
+  bound specification is already '[)'."
+  ([year month day]
+   (day-interval "UTC" year month day))
+  ([tz year month day]
+   [(start-of-day tz year month day)
+    (start-of-next-day tz year month day)]))
 
 
 (defn is-a?

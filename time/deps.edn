@@ -3,33 +3,36 @@
  :mvn/repos {"acn-snapshots" {:url "https://repo.deps.co/aircraft-noise/snapshots"}
              "acn-releases"  {:url "https://repo.deps.co/aircraft-noise/releases"}}
 
+ ;; Both on Maven Central, so neither resolving nor testing this library needs
+ ;; the deps.co credentials. Only a deploy does.
  :deps
  {org.clojure/clojure {:mvn/version "1.12.0"}
-  tick/tick           {:mvn/version "1.0"}
-  }
+  ;; 1.0, which is what asp-clj, swim-data and aircraft-noise/database all run.
+  tick/tick           {:mvn/version "1.0"}}
 
  :aliases
- {:mvn/artifact-id time
-  :mvn/group-id    com.dcj.util
-  :mvn/version     "1.5.0-SNAPSHOT"
-  :jar/file-name   "time.jar"
+ {;; The version lives in build.clj and nowhere else. It used to sit here as
+  ;; :mvn/version, an alias key depstar read through :exec-args, where nothing
+  ;; could check it against a tag.
+  ;;
+  ;; com.dcj/deps-deploy, not slipset/deps-deploy: only the fork resolves a
+  ;; STRING :repository against the :mvn/repos above and reads that id's
+  ;; credentials from ~/.m2/settings.xml. repo.deps.co answers 401
+  ;; anonymously, so that lookup is how a deploy authenticates at all.
+  :build {:deps {io.github.clojure/tools.build
+                 {:git/tag "v0.10.10" :git/sha "deedd62"}
+                 com.dcj/deps-deploy
+                 {:git/url "https://github.com/dcj/deps-deploy.git"
+                  :sha "cf0f5e612eab04789c757a98f544eb8dea61a45b"}}
+          :jvm-opts ["-Duser.timezone=UTC"]
+          :ns-default build}
 
-  :jar {:replace-deps
-        {com.github.seancorfield/depstar {:mvn/version "2.1.303"}}
-        :exec-fn hf.depstar/jar
-        :exec-args {:jar         :jar/file-name
-                    :artifact-id :mvn/artifact-id
-                    :group-id    :mvn/group-id
-                    :version     :mvn/version
-                    :sync-pom    true}}
+  :test {:extra-paths ["test"]
+         :extra-deps {lambdaisland/kaocha {:mvn/version "1.91.1392"}}
+         ;; UTC so the suite agrees with the servers this runs on. The zone
+         ;; tests set the default themselves, so they pass under any host.
+         :jvm-opts ["-Duser.timezone=UTC"]
+         :main-opts ["-m" "kaocha.runner" "--config-file" "tests.edn"]}
 
-  :deploy {:extra-deps {com.dcj/deps-deploy
-                        {:git/url "https://github.com/dcj/deps-deploy.git"
-                         :sha "cf0f5e612eab04789c757a98f544eb8dea61a45b"}}
-           :exec-fn deps-deploy.deps-deploy/deploy
-           :exec-args {:installer :remote
-                       :sign-releases? false
-                       :artifact :jar/file-name
-                       :repository "acn-snapshots"}}
-  }
- }
+  ;; Composable, for an ad hoc invocation: clojure -M:utc -e '...'
+  :utc {:jvm-opts ["-Duser.timezone=UTC"]}}}
