@@ -58,6 +58,54 @@
     (is (= 1625122800999 (zdt/->ems (zdt/ems-> 1625122800999)))
         "ems keeps what es drops")))
 
+(deftest every-pair-round-trips-in-both-directions
+  "Each encode/decode pair, entered from either side.
+
+  Suggested by the acn-definitions session, whose point was that a function able
+  to produce what it cannot consume is the same shape as a decoder populated
+  beside an empty encoder: testing one direction of a pair can pass while the
+  pair is broken. ->es and ->ems were exactly that, accepting only instants
+  after 1970 while es-> accepted any.
+
+  Instants are compared rather than values, because a round trip is only
+  required to preserve the moment: ->iso8601 renders UTC and iso8601-> returns
+  the offset it finds, so the zone legitimately differs across one."
+  (let [instant-of #(.toInstant %)]
+
+    (testing "ems: scalar in, and ZonedDateTime in"
+      (doseq [ms [0 1 1625122800000 1625122800999 -315619200000]]
+        (is (= ms (-> ms zdt/ems-> zdt/->ems)) (str "from " ms)))
+      (doseq [z [(zdt/ems-> 1625122800999) (zdt/ems-> la 1625122800999)
+                 (zdt/create-date-time "UTC" 1960 1 1 0 0)]]
+        (is (= (instant-of z) (-> z zdt/->ems zdt/ems-> instant-of))
+            (str "from " (pr-str z)))))
+
+    (testing "es: scalar in, and ZonedDateTime in"
+      (doseq [s [0 1 1625122800 -315619200]]
+        (is (= s (-> s zdt/es-> zdt/->es)) (str "from " s)))
+      ;; Whole seconds only, since ->es truncates. A sub-second value round
+      ;; trips to the second, which is the documented loss rather than a defect.
+      (doseq [z [(zdt/ems-> 1625122800000) (zdt/create-date-time la 2021 7 1 13 45 30)]]
+        (is (= (instant-of z) (-> z zdt/->es zdt/es-> instant-of))
+            (str "from " (pr-str z))))
+      (is (not= (instant-of (zdt/ems-> 1625122800999))
+                (-> (zdt/ems-> 1625122800999) zdt/->es zdt/es-> instant-of))
+          "a sub-second value does NOT survive es, and the test says so rather than avoiding it"))
+
+    (testing "iso8601: string in, and ZonedDateTime in"
+      ;; The pair definitions depends on, and the one direction neither of us
+      ;; had covered.
+      (doseq [str-in ["2021-07-01T07:00:00.999Z" "1970-01-01T00:00:00.000Z"]]
+        (is (= str-in (-> str-in zdt/iso8601-> zdt/->iso8601)) (str "from " str-in)))
+      (doseq [z [(zdt/ems-> 1625122800999) (zdt/ems-> la 1625122800999)
+                 (zdt/now) (zdt/now la)]]
+        (is (= (.toEpochMilli (instant-of z))
+               (.toEpochMilli (-> z zdt/->iso8601 zdt/iso8601-> instant-of)))
+            (str "from " (pr-str z))))
+      (is (zdt/iso8601? (zdt/->iso8601 (zdt/iso8601-> "2021-07-01T00:00:00-07:00")))
+          "a string carrying an offset renders as a recognized UTC instant"))))
+
+
 (deftest epoch-conversions-work-before-1970
   (testing "a pre-epoch instant converts rather than throwing"
     ;; Regression. These were computed as an interval measured from the epoch,
