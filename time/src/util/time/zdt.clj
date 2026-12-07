@@ -159,3 +159,38 @@
   "Whether s is exactly what ->iso8601 produces."
   [s]
   (boolean (and (string? s) (re-matches iso8601-pattern s))))
+
+
+;; Comparison. `=` is the wrong tool for a ZonedDateTime and the reason is not
+;; obvious from the type: equality includes the ZONE OBJECT, so two values naming
+;; the same instant at the same offset compare false when one carries a
+;; ZoneOffset and the other a ZoneRegion. Three constructions in ordinary use
+;; produce two different zone classes:
+;;
+;;   (ZonedDateTime/parse "2019-12-15T17:22Z")   ZoneOffset
+;;   (.atZone instant ZoneOffset/UTC)             ZoneOffset
+;;   (.atZone instant (ZoneId/of "UTC"))          ZoneRegion
+;;
+;; and a value read from PostgreSQL arrives normalized to the region. So making
+;; every construction site agree is unwinnable: parsing an ISO string is the
+;; natural thing to write and it yields the offset form. Compare instants instead.
+;;
+;; Measured 2026-12-07 across two libraries in one day: a sentinel defined with
+;; ZoneOffset/UTC that was `=` to nothing read back from its own column, and a
+;; decoder whose restored values were `=` to nothing the database returned, whose
+;; round-trip test compared .toInstant and so passed through the defect.
+
+(defn same-time?
+  "Whether a and b name the same instant, ignoring zone and offset.
+
+  Use this rather than `=` whenever either side may have been constructed
+  elsewhere. Nil-safe: two nils are the same time, one nil is not.
+
+  `=` remains correct where both values are built the same way and is what a map
+  key, a set, `distinct` and `group-by` use implicitly, which is the reason to
+  construct consistently as well as to compare with this."
+  [a b]
+  (cond
+    (and (nil? a) (nil? b)) true
+    (or (nil? a) (nil? b))  false
+    :else (= (java.time.Instant/from a) (java.time.Instant/from b))))

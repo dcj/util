@@ -6,13 +6,22 @@
   (:import [org.apache.http.impl.cookie DateUtils DateParseException]
            [java.io File]))
 
+#_
+(defn stringify
+  [ithing]
+  (cond
+    (string? ithing) ithing
+    (keyword? ithing) (name ithing)
+    :else (str ithing)))
+
 (defn url-string
   "Returns a string representing the url path of the input"
   [url-vec]
   (if (or (vector? url-vec)
           (list? url-vec))
     (apply str (interpose "/" (map name url-vec)))
-    (name url-vec)))
+    (name url-vec))) ;; TODO     (stringify url-vec)))
+
 
 (defn response-map?
   "Predicate that attempts to verify that the given response map came from HTTP.  This is a total hack!"

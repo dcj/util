@@ -205,3 +205,34 @@
   (is (not (zdt/is-a? (.toInstant (zdt/now)))))
   (is (not (zdt/is-a? "2021-07-01T00:00:00Z")))
   (is (not (zdt/is-a? nil))))
+
+
+(deftest same-time?-ignores-the-zone-object
+  (testing "the offset and region forms of one instant are same-time? but not ="
+    ;; ZonedDateTime equality includes the zone OBJECT, so these compare false
+    ;; under = while naming the same instant at the same offset. A value read
+    ;; from PostgreSQL arrives as the region form; ZonedDateTime/parse of an ISO
+    ;; string yields the offset form.
+    (let [offset-form (java.time.ZonedDateTime/parse "2019-12-15T17:22Z")
+          region-form (.atZone (java.time.Instant/parse "2019-12-15T17:22:00Z")
+                               (java.time.ZoneId/of "UTC"))]
+      (is (not= offset-form region-form)
+          "if this ever passes, = became safe and this function is redundant")
+      (is (zdt/same-time? offset-form region-form))))
+
+  (testing "a real difference is still a difference"
+    (is (not (zdt/same-time? (java.time.ZonedDateTime/parse "2019-12-15T17:22Z")
+                             (java.time.ZonedDateTime/parse "2019-12-15T17:23Z")))))
+
+  (testing "the same instant expressed in another zone"
+    (is (zdt/same-time? (java.time.ZonedDateTime/parse "2019-12-15T17:22Z")
+                        (java.time.ZonedDateTime/parse "2019-12-15T12:22-05:00"))))
+
+  (testing "nil-safe: two nils match, one nil does not"
+    (is (zdt/same-time? nil nil))
+    (is (not (zdt/same-time? nil (zdt/now))))
+    (is (not (zdt/same-time? (zdt/now) nil))))
+
+  (testing "it accepts an Instant on either side, since callers hold both"
+    (let [i (java.time.Instant/parse "2019-12-15T17:22:00Z")]
+      (is (zdt/same-time? i (.atZone i (java.time.ZoneId/of "UTC")))))))

@@ -29,7 +29,7 @@
 ;; breaking whatever its usage. The consumers that required it pin 1.0.4 and
 ;; were last touched between 2012 and 2014, so nothing live is affected, but the
 ;; version is where a consumer finds that out.
-(def version "2.0.0")
+(def version "2.1.0")
 
 (def ^:private class-dir "target/classes")
 (def ^:private basis (delay (b/create-basis {:project "deps.edn"})))
