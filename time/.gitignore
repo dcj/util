@@ -8,3 +8,10 @@
 /.lein-deps-sum
 .cpcache
 .DS_Store
+
+# Leiningen leftovers, kept on disk and not tracked. build.clj's
+# check-deployable! tolerates an untracked file outside src/ and resources/,
+# which is the intended state for these; they were committed by accident in
+# 87355a6 by a git add -A from the repo root, which also swept in a sibling
+# library's working tree.
+OLD/
