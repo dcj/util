@@ -236,3 +236,24 @@
   (testing "it accepts an Instant on either side, since callers hold both"
     (let [i (java.time.Instant/parse "2019-12-15T17:22:00Z")]
       (is (zdt/same-time? i (.atZone i (java.time.ZoneId/of "UTC")))))))
+
+
+(deftest ^:utc-jvm timestamp-fields-use-the-legacy-calendar
+  (testing "a pre-1582 instant renders a different DAY through Timestamp's fields"
+    ;; Not something same-time? can fix: the instant survives Timestamp/from and
+    ;; .toInstant exactly, so this bites a reader that rebuilds a date from the
+    ;; FIELDS. Tagged :utc-jvm because under a distant default zone the field
+    ;; rendering shifts the day as well and the calendar effect is confounded.
+    (doseq [[iso expect-shift] [["1900-01-01T00:00:00Z" false]
+                                ["1583-01-01T00:00:00Z" false]
+                                ["0001-01-01T00:00:00Z" true]
+                                ["1582-10-04T00:00:00Z" true]]]
+      (let [inst (java.time.Instant/parse iso)
+            iso-day (subs (str (.atZone inst (java.time.ZoneId/of "UTC"))) 0 10)
+            ts-day  (subs (str (java.sql.Timestamp/from inst)) 0 10)]
+        (is (= expect-shift (not= iso-day ts-day))
+            (str iso " iso=" iso-day " timestamp=" ts-day))
+        (is (= inst (.toInstant (java.sql.Timestamp/from inst)))
+            (str iso ": the INSTANT round-trips exactly either way, which is why"
+                 " a test crossing only Timestamp/from and .toInstant cannot"
+                 " detect this"))))))

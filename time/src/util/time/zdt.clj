@@ -180,6 +180,28 @@
 ;; decoder whose restored values were `=` to nothing the database returned, whose
 ;; round-trip test compared .toInstant and so passed through the defect.
 
+;; A HAZARD same-time? DOES NOT COVER, and the boundary matters because this
+;; comment sits next to one it does cover. `java.sql.Timestamp` renders its
+;; WALL-CLOCK FIELDS through the legacy hybrid calendar, so a date before the
+;; 1582 Gregorian cutover lands on a different day than ISO names:
+;;
+;;   instant                 iso           Timestamp fields
+;;   1900-01-01T00:00:00Z    1900-01-01    1900-01-01      agree
+;;   0001-01-01T00:00:00Z    0001-01-01    0001-01-03      two days apart
+;;   1582-10-04T00:00:00Z    1582-10-04    1582-09-24      apart
+;;
+;; `Timestamp/from` and `.toInstant` are EXACT INVERSES, so the instant survives
+;; and no test crossing only those two can show this. It bites a reader that
+;; rebuilds a ZonedDateTime from the fields rather than from the instant, which
+;; then yields a different instant, which same-time? correctly reports as a
+;; different time rather than papering over. So this is not fixable by comparing:
+;; the fix is to stay past the cutover, or to read from the instant.
+;;
+;; Found by acn-db and acn-definitions, 2026-12-07, choosing a sentinel for a
+;; column that marks "nothing is settled yet". 0001-01-01T00:00:00Z was the
+;; obvious choice and read back as 0000-12-30; the sentinel became
+;; 1900-01-01T00:00:00Z, which every reader agrees on.
+
 (defn same-time?
   "Whether a and b name the same instant, ignoring zone and offset.
 
