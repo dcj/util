@@ -120,3 +120,89 @@
                                   :tick/end (t/instant (T 2))}))
         "the map has lost the bound, so tick reads it half-open: this is why a
          bare map is not accepted as an interval")))
+
+;; ---------------------------------------------------------------------------
+;; Date intervals. `interval` normalizes every bound through `t/instant`, so it
+;; is a constructor for instants; these cover the daterange case it cannot hold.
+
+(def ^:private d #(java.time.LocalDate/parse %))
+
+(deftest date-interval-keeps-its-bounds-test
+  (testing "the bounds are kept as given, with nothing normalized: a LocalDate
+            has no zone, so there is no equality hazard to normalize away"
+    (let [iv (iv/half-open-date (d "2010-12-29") (d "2026-12-08"))]
+      (is (= (d "2010-12-29") (iv/start iv)))
+      (is (= (d "2026-12-08") (iv/end iv)))
+      (is (true? (iv/beginning-inclusive? iv)))
+      (is (false? (iv/end-inclusive? iv)))))
+  (testing "an open upper bound, which is how a current validity period is held"
+    (let [iv (iv/half-open-date (d "2026-12-08") nil)]
+      (is (nil? (iv/end iv)))
+      (is (true? (iv/unbounded? iv)))))
+  (testing "closed, for an extent measured in whole days"
+    (is (true? (iv/end-inclusive? (iv/closed-date (d "2024-01-25") (d "2024-02-21"))))))
+  (testing "all four spellings"
+    (is (= [true false] ((juxt iv/beginning-inclusive? iv/end-inclusive?)
+                         (iv/date-interval (d "2024-01-01") (d "2024-02-01") "[)"))))
+    (is (= [false true] ((juxt iv/beginning-inclusive? iv/end-inclusive?)
+                         (iv/date-interval (d "2024-01-01") (d "2024-02-01") "(]"))))))
+
+(deftest date-interval-empty-and-refusals-test
+  (testing "EQUAL BOUNDS WITH AN EXCLUSIVE END ARE EMPTY, which is what a [)
+            daterange whose bounds are equal becomes in PostgreSQL"
+    (is (true? (iv/empty-interval? (iv/half-open-date (d "2024-01-01") (d "2024-01-01")))))
+    (is (false? (iv/empty-interval? (iv/closed-date (d "2024-01-01") (d "2024-01-01"))))))
+  (testing "BOTH BOUNDS MUST BE DATES. A mixed interval is constructible through
+            the raw record and then compares with a ClassCastException rather
+            than a clear error, so the named constructor refuses it."
+    (is (thrown? clojure.lang.ExceptionInfo
+                 (iv/half-open-date (d "2024-01-01")
+                                          (java.time.ZonedDateTime/parse "2024-02-01T00:00Z"))))
+    (is (thrown? clojure.lang.ExceptionInfo
+                 (iv/half-open-date (java.time.Instant/parse "2024-01-01T00:00:00Z") nil))))
+  (testing "and `interval` names the mistake rather than tick's mechanism"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"use date-interval"
+                          (iv/half-open (d "2024-01-01") (d "2024-02-01"))))))
+
+(deftest relation-works-on-date-intervals-test
+  (testing "RELATION IS THE WHOLE POINT OF THE TYPE and threw on two date
+            intervals before this, from the same normalization that blocked
+            construction. `compare` on two LocalDates already answers."
+    (let [a (iv/half-open-date (d "2010-01-01") (d "2012-01-01"))
+          b (iv/half-open-date (d "2011-01-01") (d "2013-01-01"))]
+      (is (= :overlaps (iv/relation a b)))))
+  (testing "the bound is honored at a shared boundary, as for instants: two
+            half-open periods abutting on one day touch rather than overlap,
+            which is what makes abutting validity periods non-overlapping"
+    (let [a (iv/half-open-date (d "2010-01-01") (d "2012-01-01"))
+          b (iv/half-open-date (d "2012-01-01") (d "2013-01-01"))]
+      (is (= :meets (iv/relation a b)))))
+  (testing "and a closed period sharing its last day with the next one's first
+            overlaps rather than meets"
+    (let [a (iv/closed-date (d "2010-01-01") (d "2012-01-01"))
+          b (iv/closed-date (d "2012-01-01") (d "2013-01-01"))]
+      (is (= :overlaps (iv/relation a b))))))
+
+(deftest date-relations-agree-with-instant-relations-test
+  (testing "THE DATE PATH ANSWERS WHAT THE INSTANT PATH ANSWERS on structurally
+            identical inputs, which is the check that matters: the instant path
+            is the established-correct one, verified against PostgreSQL, so
+            agreement on every Allen case in both bound spellings is what says
+            the date path is right rather than merely working."
+    (let [d #(java.time.LocalDate/parse %)
+          z #(java.time.ZonedDateTime/parse (str % "T00:00Z"))
+          cases [["2010-01-01" "2011-01-01" "2012-01-01" "2013-01-01"]  ; gap
+                 ["2010-01-01" "2012-01-01" "2012-01-01" "2013-01-01"]  ; abutting
+                 ["2010-01-01" "2012-01-01" "2011-01-01" "2013-01-01"]  ; overlapping
+                 ["2010-01-01" "2014-01-01" "2011-01-01" "2012-01-01"]  ; contained
+                 ["2010-01-01" "2012-01-01" "2010-01-01" "2012-01-01"]  ; equal
+                 ["2010-01-01" "2012-01-01" "2010-01-01" "2013-01-01"]  ; shared start
+                 ["2010-01-01" "2013-01-01" "2011-01-01" "2013-01-01"]] ; shared end
+          ]
+      (doseq [[a1 a2 b1 b2] cases]
+        (is (= (iv/relation (iv/half-open (z a1) (z a2)) (iv/half-open (z b1) (z b2)))
+               (iv/relation (iv/half-open-date (d a1) (d a2)) (iv/half-open-date (d b1) (d b2))))
+            (str "half-open " a1 "/" a2 " vs " b1 "/" b2))
+        (is (= (iv/relation (iv/closed (z a1) (z a2)) (iv/closed (z b1) (z b2)))
+               (iv/relation (iv/closed-date (d a1) (d a2)) (iv/closed-date (d b1) (d b2))))
+            (str "closed " a1 "/" a2 " vs " b1 "/" b2))))))

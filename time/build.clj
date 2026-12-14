@@ -29,7 +29,29 @@
 ;; breaking whatever its usage. The consumers that required it pin 1.0.4 and
 ;; were last touched between 2012 and 2014, so nothing live is affected, but the
 ;; version is where a consumer finds that out.
-(def version "2.2.0")
+(def version
+  "2.3.0.
+
+  `util.time.interval` gains a DATE path: `date-interval`, `closed-date`,
+  `half-open-date` and the `date?` predicate, and `relation` now answers for two
+  date intervals where it threw before.
+
+  A MINOR BUMP, because the additions are additive and the one behavior change
+  replaces a throw with a clearer throw: `interval` given a LocalDate raised
+  tick's \"No implementation of method: :instant of protocol: IConversion\",
+  which names the mechanism rather than the mistake, and now raises an ex-info
+  pointing at `date-interval`.
+
+  WHAT WAS MISSING AND WHY IT MATTERED. `interval` normalizes every bound through
+  `t/instant`, so it was a constructor for instants only: a tstzrange, not a
+  daterange. The private comparison helper did the same, so construction AND
+  comparison failed for one reason. A consumer holding a daterange could decode
+  it to an Interval, through a decoder that bypasses these constructors, and then
+  not compare it, which is the whole purpose of the type. Found by
+  org.aircraft-noise/definitions and swim-data while deciding whether five
+  validity-ranged registry columns could be typed as Interval; they could be
+  read and not used."
+  "2.3.0")
 
 (def ^:private class-dir "target/classes")
 (def ^:private basis (delay (b/create-basis {:project "deps.edn"})))

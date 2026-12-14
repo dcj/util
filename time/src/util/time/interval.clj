@@ -100,6 +100,13 @@
   are `empty-interval`, which is what PostgreSQL stores."
   [b e bounds]
   {:pre [(bound-spellings bounds)]}
+  (when (or (instance? java.time.LocalDate b) (instance? java.time.LocalDate e))
+    ;; A CLEAR ERROR RATHER THAN TICK'S. Passing a date here threw
+    ;; "No implementation of method: :instant of protocol: IConversion found for
+    ;; class: java.time.LocalDate", which names the mechanism and not the
+    ;; mistake. `date-interval` is the constructor meant.
+    (throw (ex-info "interval is for instants; use date-interval for a LocalDate"
+                    {:type ::date-passed-to-instant-interval :beginning b :end e})))
   (let [b*     (some-> b t/instant (t/in "UTC"))
         e*     (some-> e t/instant (t/in "UTC"))
         b-inc? (and (some? b*) (= \[ (first bounds)))
@@ -122,6 +129,74 @@
   assumes of everything."
   [b e]
   (interval b e "[)"))
+
+
+(defn date?
+  "Whether `x` is a `java.time.LocalDate`.
+
+  CHECKED BY CLASS AND NOT BY `(satisfies? tick.p/IConversion x)`, which looks
+  like the discriminator and is a trap. That predicate is false for a LocalDate
+  and true for an Instant, a ZonedDateTime and an OffsetDateTime, which is the
+  split it appears to give. It is ALSO TRUE FOR A LocalDateTime, on which
+  `t/instant` silently assumes the JVM's default zone: measured 2026-12-14 under
+  America/Los_Angeles, `2024-01-01T00:00` became `2024-01-01T08:00:00Z`. So a
+  date path built on that predicate would admit a zoneless value and convert it
+  by guessing, which is the hazard a date path exists to remove, except quieter
+  because it succeeds rather than throwing."
+  [x]
+  (instance? java.time.LocalDate x))
+
+
+(defn date-interval
+  "A DATE interval from `b` to `e` with the bracket spelling `bounds`.
+
+  WHAT `interval` CANNOT BUILD. `interval` normalizes every bound through
+  `t/instant`, so it is a constructor for instants: a tstzrange, not a
+  daterange. A LocalDate has no `IConversion` implementation and throws there,
+  and extending that protocol would be worse than the throw, because a date
+  would silently become a UTC instant, which is a different quantity from what a
+  daterange holds, and midnight-boundary comparisons would then be wrong with
+  nothing reporting it.
+
+  SO THE BOUNDS ARE KEPT AS GIVEN. There is nothing to normalize: the
+  normalization in `interval` exists because a ZonedDateTime carries its zone
+  OBJECT into equality, and a LocalDate has no zone, so `=` and `compare` both
+  behave on two of them already.
+
+  BOTH BOUNDS MUST BE DATES, which is the thing a named constructor buys over
+  `->Interval`. A mixed interval, a date beginning against an instant end, is
+  constructible through the raw record and then compares with a
+  ClassCastException rather than a clear error, so it is refused here.
+
+  The empty case is PostgreSQL's: equal bounds with an exclusive end cover no
+  day at all, which is what a `[)` daterange whose bounds are equal becomes."
+  [b e bounds]
+  {:pre [(bound-spellings bounds)]}
+  (when-not (and (or (nil? b) (date? b)) (or (nil? e) (date? e)))
+    (throw (ex-info "a date interval's bounds must both be java.time.LocalDate"
+                    {:type ::not-a-date :beginning b :end e})))
+  (let [b-inc? (and (some? b) (= \[ (first bounds)))
+        e-inc? (and (some? e) (= \] (second bounds)))]
+    (if (and b e (= b e) (not (and b-inc? e-inc?)))
+      empty-interval
+      (map->Interval {:beginning b :end e
+                      :beginning-inclusive? b-inc? :end-inclusive? e-inc?
+                      :empty? false}))))
+
+
+(defn closed-date
+  "`[b, e]` over whole days, both endpoints members. What an observed extent
+  measured in days is."
+  [b e]
+  (date-interval b e "[]"))
+
+
+(defn half-open-date
+  "`[b, e)` over whole days, the end excluded. What a validity period is, and
+  the only spelling a `daterange` can hold: PostgreSQL canonicalizes all four,
+  so every non-empty daterange stores beginning-inclusive and end-exclusive."
+  [b e]
+  (date-interval b e "[)"))
 
 
 (defn unbounded-interval
@@ -153,15 +228,25 @@
 ;; strictly-left with the instant in neither when neither does. That last case
 ;; is `:precedes`, and Allen's thirteen have no separate name for it.
 
-(defn- inst
+(defn- boundary-key
+  "A comparable key for one boundary's endpoint.
+
+  A DATE PASSES THROUGH. `compare` on two LocalDates already answers, measured
+  as -5 between 2010-01-01 and 2015-01-01 and 0 against itself, so converting
+  one to an instant buys nothing and costs the quantity: `t/instant` has no
+  implementation for a LocalDate, which is why `relation` threw on two date
+  intervals before this. Everything else normalizes as it always did.
+
+  The boundary logic below is unchanged and correct for either, because it
+  compares keys and inclusivity flags rather than instants as such."
   [x]
-  (t/instant x))
+  (if (date? x) x (t/instant x)))
 
 (defn- lower-cmp
   "Compare two intervals' lower boundaries. At the same instant, inclusive
   first, since it starts earlier."
   [a b]
-  (let [c (compare (inst (start a)) (inst (start b)))]
+  (let [c (compare (boundary-key (start a)) (boundary-key (start b)))]
     (if (zero? c)
       (compare (if (beginning-inclusive? a) 0 1) (if (beginning-inclusive? b) 0 1))
       c)))
@@ -170,7 +255,7 @@
   "Compare two intervals' upper boundaries. At the same instant, exclusive
   first, since it ends earlier."
   [a b]
-  (let [c (compare (inst (end a)) (inst (end b)))]
+  (let [c (compare (boundary-key (end a)) (boundary-key (end b)))]
     (if (zero? c)
       (compare (if (end-inclusive? a) 1 0) (if (end-inclusive? b) 1 0))
       c)))
@@ -181,7 +266,7 @@
   one, `:touch` when they abut with no instant shared and none left out, and
   `:overlap` when they share at least one instant."
   [a b]
-  (let [c (compare (inst (end a)) (inst (start b)))]
+  (let [c (compare (boundary-key (end a)) (boundary-key (start b)))]
     (cond
       (neg? c) :gap
       (pos? c) :overlap
