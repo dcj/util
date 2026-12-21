@@ -2,8 +2,7 @@
   "Type conversion utilities"
   (:require [clojure.string :as str]
             [util.uuid :as uuid]
-            [cheshire.core :as json]
-            [slingshot.slingshot :refer [throw+ try+]])
+            [cheshire.core :as json])
   (:import [java.util UUID]))
 
 (defn string->uuid
@@ -75,7 +74,7 @@
    (integer? thing-to-convert) (int thing-to-convert)
    (string? thing-to-convert) (when (and (not (str/blank? thing-to-convert))
                                          (all-digit-string? thing-to-convert))
-                                (try+
+                                (try
                                  (Integer/parseInt thing-to-convert)
                                  (catch java.lang.NumberFormatException _ nil)))))
 
@@ -85,7 +84,7 @@
    (integer? thing-to-convert) (long thing-to-convert)
    (string? thing-to-convert) (when (and (not (str/blank? thing-to-convert))
                                          (all-digit-string? thing-to-convert))
-                                (try+
+                                (try
                                  (Long/parseLong thing-to-convert)
                                  (catch java.lang.NumberFormatException _ nil)))))
 
@@ -94,7 +93,7 @@
   (cond
    (float? thing-to-convert) (float thing-to-convert)
    (string? thing-to-convert) (when (not (str/blank? thing-to-convert))
-                                (try+
+                                (try
                                  (Float/parseFloat thing-to-convert)
                                  (catch java.lang.NumberFormatException _ nil)))))
 
@@ -103,7 +102,7 @@
   (let [my-float (cond
                   (float? thing-to-convert) (float thing-to-convert)
                   (string? thing-to-convert) (when (not (str/blank? thing-to-convert))
-                                               (try+
+                                               (try
                                                 (Float/parseFloat thing-to-convert)
                                                 (catch java.lang.NumberFormatException _ nil))))]
     (when my-float

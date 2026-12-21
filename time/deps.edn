@@ -1,38 +1,20 @@
 {:paths ["src" "resources"]
 
- :mvn/repos {"acn-snapshots" {:url "https://repo.deps.co/aircraft-noise/snapshots"}
-             "acn-releases"  {:url "https://repo.deps.co/aircraft-noise/releases"}}
-
- ;; Both on Maven Central, so neither resolving nor testing this library needs
- ;; the deps.co credentials. Only a deploy does.
  :deps
- {org.clojure/clojure {:mvn/version "1.12.0"}
+ {org.clojure/clojure {:mvn/version "1.12.8"}
   ;; 1.0, which is what asp-clj, swim-data and aircraft-noise/database all run.
   tick/tick           {:mvn/version "1.0"}}
 
  :aliases
- {;; The version lives in build.clj and nowhere else. It used to sit here as
-  ;; :mvn/version, an alias key depstar read through :exec-args, where nothing
-  ;; could check it against a tag.
-  ;;
-  ;; com.dcj/deps-deploy, not slipset/deps-deploy: only the fork resolves a
-  ;; STRING :repository against the :mvn/repos above and reads that id's
-  ;; credentials from ~/.m2/settings.xml. repo.deps.co answers 401
-  ;; anonymously, so that lookup is how a deploy authenticates at all.
-  :build {:deps {io.github.clojure/tools.build
-                 {:git/tag "v0.10.10" :git/sha "deedd62"}
-                 com.dcj/deps-deploy
-                 {:git/url "https://github.com/dcj/deps-deploy.git"
-                  :sha "cf0f5e612eab04789c757a98f544eb8dea61a45b"}}
-          :jvm-opts ["-Duser.timezone=UTC"]
-          :ns-default build}
+ {
+  ;; The library's own build.clj is found on "." , which -T supplies. The
+  ;; shared build program and the build dependency versions come from
+  ;; ../build/deps.edn, so they are set in one place for the whole repository.
+  :build {:deps {com.dcj/util-monorepo-build {:local/root "../build"}}
+          :ns-default build
+          :jvm-opts ["-Duser.timezone=UTC"]}
 
   :test {:extra-paths ["test"]
          :extra-deps {lambdaisland/kaocha {:mvn/version "1.91.1392"}}
-         ;; UTC so the suite agrees with the servers this runs on. The zone
-         ;; tests set the default themselves, so they pass under any host.
          :jvm-opts ["-Duser.timezone=UTC"]
-         :main-opts ["-m" "kaocha.runner" "--config-file" "tests.edn"]}
-
-  ;; Composable, for an ad hoc invocation: clojure -M:utc -e '...'
-  :utc {:jvm-opts ["-Duser.timezone=UTC"]}}}
+         :main-opts ["-m" "kaocha.runner" "--config-file" "tests.edn"]}}}

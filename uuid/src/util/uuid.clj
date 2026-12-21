@@ -1,7 +1,6 @@
 (ns util.uuid
   "Utilities for dealing with UUIDs, WARNING, probably better: https://github.com/danlentz/clj-uuid"
   (:require [clojure.string :as str]
-            [slingshot.slingshot :refer [throw+ try+]]
             ;; [datomic.api :as datomic]
             )
   (:import [java.util UUID])
@@ -67,10 +66,10 @@
               (string? uuid-string)
               (not (str/blank? uuid-string))
               (not (= "null" uuid-string)))
-       (try+
-           (<-string uuid-string)
-           (catch java.lang.IllegalArgumentException _
-             nil)))))
+       (try
+         (<-string uuid-string)
+         (catch java.lang.IllegalArgumentException _
+           nil)))))
 
 (defn ->string
   [uuid]

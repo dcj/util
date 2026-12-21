@@ -1,6 +1,6 @@
 (ns util.http.status
   "Tools to deal with http status responses"
-  (:refer-clojure :exclude [name range]))
+  (:refer-clojure :exclude [range]))
 
 (defn range
   "Returns most significant digit of http-response-code, assumes 3 digit response codes"

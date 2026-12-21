@@ -9,8 +9,7 @@
   :clean-targets ["pom.xml"] 
 
   :dependencies [[org.clojure/clojure "1.9.0"]
-                 [org.clojure/tools.logging "0.4.0"]
-                 [slingshot "0.12.2"]]
+                 [org.clojure/tools.logging "0.4.0"]]
 
   :codox {:output-path "resources/doc/api"}
   )

@@ -1,0 +1,9 @@
+;; The build program every library in this repository shares, and the single
+;; place its dependency versions are set. Each library's :build alias pulls
+;; this in with :local/root, so a version bump here reaches all of them.
+{:paths ["."]
+
+ :deps {io.github.clojure/tools.build {:git/tag "v0.10.10" :git/sha "deedd62"}
+        slipset/deps-deploy           {:mvn/version "0.2.2"}
+        com.dcj/codox-md              {:mvn/version "0.4.0"}
+        com.dcj/build-provenance      {:mvn/version "0.2.0"}}}

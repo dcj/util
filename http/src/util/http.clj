@@ -1,27 +1,28 @@
 (ns util.http
   "HTTP Utilities"
-  (:require [slingshot.slingshot :refer [throw+ try+]]
-            [clj-http.client :as http.client]
+  (:require [clj-http.client :as http.client]
             [clojure.java.io :as io])
   (:import [org.apache.http.impl.cookie DateUtils DateParseException]
            [java.io File]))
 
-#_
 (defn stringify
-  [ithing]
+  "A path segment as a string: `name` for anything named, `str` otherwise."
+  [segment]
   (cond
-    (string? ithing) ithing
-    (keyword? ithing) (name ithing)
-    :else (str ithing)))
+    (string? segment) segment
+    (instance? clojure.lang.Named segment) (name segment)
+    :else (str segment)))
 
 (defn url-string
-  "Returns a string representing the url path of the input"
-  [url-vec]
-  (if (or (vector? url-vec)
-          (list? url-vec))
-    (apply str (interpose "/" (map name url-vec)))
-    (name url-vec))) ;; TODO     (stringify url-vec)))
+  "Returns a string representing the url path of the input.
 
+  Takes a sequential collection of segments, or a single segment. A segment is
+  a string, anything named, or anything at all: a number used to be a
+  ClassCastException out of `name`, which is how an id in a path arrives."
+  [url-vec]
+  (if (sequential? url-vec)
+    (->> url-vec (map stringify) (interpose "/") (apply str))
+    (stringify url-vec)))
 
 (defn response-map?
   "Predicate that attempts to verify that the given response map came from HTTP.  This is a total hack!"
@@ -46,12 +47,11 @@
   "Replaces value of [:date :expires :last-modified] keys with parsed value, and nil on DateParseException"
   [header-map]
   (apply merge
-	 (for [[k v] (get-header-times header-map)]
-	   (try+
-	    {k (parse-header-date v)}
-	    (catch DateParseException _
-	      nil)))))
-
+         (for [[k v] (get-header-times header-map)]
+           (try
+             {k (parse-header-date v)}
+             (catch DateParseException _
+               nil)))))
 
 ;; Moved to util.http.status
 ;; (defn status-range
@@ -65,7 +65,6 @@
 ;;   [digit http-response-code]
 ;;   (= digit (status-range http-response-code)))
 
-
 (defn copy-uri-to-file
   [uri file]
   (with-open [out (io/output-stream file)]
@@ -73,22 +72,22 @@
              out)))
 
 (defn download-unzip
+  "Downloads the zip archive at `url` and extracts it under `dir`."
   [url dir]
-  (let [saveDir (File. dir)]
-    (with-open [stream (-> (http.client/get url {:as :stream})
-                           (:body)
-                           (java.util.zip.ZipInputStream.))]
-      (loop [entry (.getNextEntry stream)]
-        (if entry
-          (let [savePath (str dir File/separatorChar (.getName entry))
-                saveFile (File. savePath)]
-            (if (.isDirectory entry)
-              (if-not (.exists saveFile)
-                (.mkdirs saveFile))
-              (let [parentDir (File. (.substring savePath 0 (.lastIndexOf savePath (int File/separatorChar))))]
-                (if-not (.exists parentDir) (.mkdirs parentDir))
-                (clojure.java.io/copy stream saveFile)))
-            (recur (.getNextEntry stream))))))))
+  (with-open [stream (-> (http.client/get url {:as :stream})
+                         :body
+                         (java.util.zip.ZipInputStream.))]
+    (loop [entry (.getNextEntry stream)]
+      (when entry
+        (let [save-path (str dir File/separatorChar (.getName entry))
+              save-file (File. save-path)]
+          (if (.isDirectory entry)
+            (when-not (.exists save-file)
+              (.mkdirs save-file))
+            (let [parent (.getParentFile save-file)]
+              (when-not (.exists parent) (.mkdirs parent))
+              (io/copy stream save-file)))
+          (recur (.getNextEntry stream)))))))
 
 (defn head-success?
   [url]

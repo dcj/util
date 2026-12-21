@@ -1,8 +1,5 @@
 (ns util.ddl
-  "SQL DDL utils"
-  (:require [clojure.string :as string]
-            [slingshot.slingshot :refer [throw+ try+]]))
-
+  "SQL DDL utils")
 
 (defn text-columns
   "Returns vector of subvectors, each subvector containing the column and the :text data type specifier"
@@ -17,13 +14,13 @@
        (mapv vector)))
 
 (defn create-table-preface
-  "Returns string of DDL specifying a SQL CREATE TABLE statement"
+  "Prints the opening line of a CREATE TABLE statement to `*out*`."
   [schema-name table-name]
   (println (str "CREATE TABLE "
-                    schema-name
-                    "."
-                    table-name
-                    " (")))
+                schema-name
+                "."
+                table-name
+                " (")))
 
   ;; (println (str "CREATE TABLE \""
   ;;                   schema-name
@@ -32,9 +29,12 @@
   ;;                   "\" (")))
 
 (defn create-table-epilogue
-  "Returns string of DDL terminating a SQL CREATE TABLE statement"
+  "Prints the closing lines of a CREATE TABLE statement to `*out*`.
+
+  With an owner, closes with WITH (OIDS=false) and an ALTER TABLE OWNER TO.
+  With `nil`, closes with `);` alone."
   ([schema-name table-name]
-     (create-table-epilogue schema-name table-name "postgres"))
+   (create-table-epilogue schema-name table-name "postgres"))
   ([schema-name table-name owner]
    (println (if owner
               (str ")\nWITH (OIDS=false);\nALTER TABLE \""
@@ -44,10 +44,13 @@
                    "\" OWNER TO \""
                    owner
                    "\";")
-              (str ");")))))
+              ");"))))
 
 (defn default-column-datatypes
-  "Returns SQL/Postgres data type for the given data-type specifier keyword"
+  "PostgreSQL's type name for the given data-type specifier keyword.
+
+  Throws IllegalArgumentException on a specifier it does not know, rather than
+  emitting a column with no type."
   [key]
   (case key
     :bool "bool"
@@ -83,31 +86,39 @@
     :lat-long-numeric "numeric(9,6) DEFAULT NULL::numeric"
     :timezone-numeric "numeric(4,2)"))
 
-
 (defn create-table-column
-  "Returns SQL/Postgres table column DDL from the given column and data-type specifier keywords"
+  "Prints one column's DDL to `*out*`, followed by `last-char`.
+
+  `column-datatypes-fn` is any one-argument lookup from a data-type specifier
+  keyword to PostgreSQL's type name, and defaults to `default-column-datatypes`."
   ([format-map]
    (create-table-column format-map nil #'default-column-datatypes))
   ([format-map last-char]
    (create-table-column format-map last-char #'default-column-datatypes))
-  ([{:keys [column column-data-type] :as format-map} last-char column-datatypes-fn]
-   (println (str "\t" 
-                 (clojure.core/name column) 
+  ([{:keys [column column-data-type]} last-char column-datatypes-fn]
+   (println (str "\t"
+                 (clojure.core/name column)
                  " "
                  (column-datatypes-fn column-data-type)
                  last-char))))
 
-
 (defn create-table
-  [{:keys [schema table owner columns] :as table-spec}]
+  "Prints a CREATE TABLE statement for `table-spec` to `*out*`.
+
+  The last column carries no trailing comma. It used to: every column got one,
+  so the statement closed on `now(),\\n)` and PostgreSQL rejected the whole
+  thing as a syntax error. `create-table-column` still takes the separator as
+  an argument, so a caller composing its own statement decides for itself."
+  [{:keys [schema table owner columns]}]
   (create-table-preface schema table)
-  (doseq [column columns]
-    (create-table-column column ","))
+  (let [last-index (dec (count columns))]
+    (doseq [[i column] (map-indexed vector columns)]
+      (create-table-column column (when (< i last-index) ","))))
   (create-table-epilogue schema table owner))
 
-  
-  
-  
+
+
+
 
 
 

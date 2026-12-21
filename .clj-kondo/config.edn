@@ -1,0 +1,7 @@
+{:config-in-ns
+ {util.json
+  ;; inet.data.ip and inet.data.dns are required for their effect: each defines
+  ;; the record class that the cheshire encoder below names by its Java name,
+  ;; and a class is not loaded by naming it. Dropping either require turns this
+  ;; namespace into a ClassNotFoundException at load.
+  {:linters {:unused-namespace {:level :off}}}}}

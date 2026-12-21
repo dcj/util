@@ -8,7 +8,6 @@
 
   :dependencies [
                  [org.clojure/clojure "1.9.0"]
-                 [slingshot "0.12.2"]
                  ;; [com.datomic/datomic-free "0.9.4609" :exclusions [org.slf4j/log4j-over-slf4j
                  ;;                                                   org.slf4j/slf4j-nop
                  ;;                                                   org.slf4j/jcl-over-slf4j

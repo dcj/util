@@ -1,0 +1,14 @@
+{:paths ["src" "resources"]
+
+ :deps {org.clojure/clojure {:mvn/version "1.12.8"}}
+
+ :aliases
+ {;; The library's own build.clj is found on "." , which -T supplies. The
+  ;; shared build program and the build dependency versions come from
+  ;; ../build/deps.edn, so they are set in one place for the whole repository.
+  :build {:deps {com.dcj/util-monorepo-build {:local/root "../build"}}
+          :ns-default build}
+
+  :test {:extra-paths ["test"]
+         :extra-deps {lambdaisland/kaocha {:mvn/version "1.91.1392"}}
+         :main-opts ["-m" "kaocha.runner" "--config-file" "tests.edn"]}}}
