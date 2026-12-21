@@ -4,6 +4,6 @@
 {:paths ["."]
 
  :deps {io.github.clojure/tools.build {:git/tag "v0.10.10" :git/sha "deedd62"}
-        slipset/deps-deploy           {:mvn/version "0.2.2"}
+        slipset/deps-deploy           {:mvn/version "0.2.5"}
         com.dcj/codox-md              {:mvn/version "0.4.0"}
         com.dcj/build-provenance      {:mvn/version "0.2.0"}}}
