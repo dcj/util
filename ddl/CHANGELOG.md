@@ -13,6 +13,8 @@ Notable changes to [`com.dcj/util-ddl`](https://clojars.org/com.dcj/util-ddl). T
 
 - `create-table` no longer puts a comma after the last column. It gave every column one, so the statement closed on `,\n)` and PostgreSQL rejected it as a syntax error: nothing this function emitted could be executed as it stood. `create-table-column` is unchanged and still takes the separator as an argument, so a caller composing its own statement decides for itself.
 
+  This changes the output, so it was measured against the repositories that declare the artifact before shipping (2026-12-21): no call site exists for any function in this namespace. `acdb` requires `util.ddl` in several files and never uses the alias; `slmd` and `slmd-wlg-svr2` declare the dependency without requiring the namespace at all. A declared dependency is a classpath entry, not a caller, and anything downstream that post-processed the trailing comma away would need that workaround removed.
+
 ### Changed
 
 - The coordinate is now `com.dcj/util-ddl`, published to Clojars. It was `com.dcj.util/ddl`, published only to a private repository that no consumer could resolve without credentials.
@@ -30,6 +32,6 @@ Notable changes to [`com.dcj/util-ddl`](https://clojars.org/com.dcj/util-ddl). T
 
 ## Earlier
 
-`com.dcj.util/ddl` released 1.0.4 and 1.0.5. Every version after those was `1.0.6-SNAPSHOT`, which its one consumer resolved by timestamp.
+`com.dcj.util/ddl` released 1.0.4 and 1.0.5. Every version after those was `1.0.6-SNAPSHOT`, resolved by timestamp wherever it was declared.
 
 [1.1.0]: https://github.com/dcj/util/releases/tag/util-ddl%2Fv1.1.0
