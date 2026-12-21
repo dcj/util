@@ -4,7 +4,10 @@
             [environ.core :refer [env]]))
 
 (defn env-var-defined?
-  "Is the given enviornment variable defined? Lookup by enviorn/env"
+  "Is the given environment variable defined? Looked up through environ/env.
+
+  Presence, not truth: an empty string and the string \"false\" are both
+  defined."
   [env-var]
   (-> env-var
       env
@@ -12,7 +15,8 @@
       not))
 
 (defn ^:private str-t-f->boolean
-  "Converts strings \"true\" and \"false\" to boolean, else returns input"
+  "Converts the four strings \"true\", \"TRUE\", \"false\" and \"FALSE\" to
+  booleans, and returns every other input unchanged."
   [s]
   (if-not (string? s)
     s
@@ -24,7 +28,13 @@
       s)))
 
 (defn get-env-var
-  "environ/env with not-found if env-var not defined"
+  "environ/env with `not-found` if `env-var` is not defined.
+
+  CONVERTS FOUR STRINGS TO BOOLEANS and nothing else: \"true\", \"TRUE\",
+  \"false\" and \"FALSE\". Every other value is returned as the string environ
+  gave, NUMBERS INCLUDED, so a variable set to `2` arrives as `\"2\"` and not
+  as `2`. Parse it yourself where you want a number; the conversion a caller
+  expects is not something the variable's name can tell them."
   ([env-var]
    (get-env-var env-var nil))
   ([env-var not-found]
@@ -33,14 +43,22 @@
      not-found)))
 
 (defn get-edn-file-from-env-var
-  "Contents of EDN file resolved by environ/env"
+  "Contents of the EDN file whose path `env-var` names, read through
+  `util.edn/file->`.
+
+  Throws IllegalArgumentException, \"Cannot open <nil> as a Reader\", when the
+  variable is undefined: the nil reaches `io/reader`."
   [env-var]
   (-> env-var
       env
       util.edn/file->))
 
 (defn resolve-env-var-values
-  "Replaces values in m that are keywords with enviorn/env lookup of such values"
+  "Replaces each value in `m` that is a keyword with its environ/env lookup.
+
+  Non-keyword values are left alone. A keyword naming an undefined variable
+  becomes nil, and the lookup does NOT go through `get-env-var`, so the
+  boolean conversion does not apply here."
   [m]
   (reduce-kv (fn [acc k v]
                (if (keyword? v)

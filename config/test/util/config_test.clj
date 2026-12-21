@@ -47,3 +47,16 @@
     (spit f (pr-str {:a 1 :b [2 3]}))
     (with-env {:cfg (.getPath f)}
       (is (= {:a 1 :b [2 3]} (sut/get-edn-file-from-env-var :cfg))))))
+
+(deftest resolve-env-var-values-does-not-convert-booleans
+  (testing "it looks up through environ directly, not through get-env-var, so
+            the four boolean spellings stay strings here"
+    (with-env {:flag "true" :n "2"}
+      (is (= {:a "true" :b "2"} (sut/resolve-env-var-values {:a :flag :b :n})))
+      (is (true? (sut/get-env-var :flag))
+          "the same variable through get-env-var IS converted"))))
+
+(deftest get-edn-file-from-env-var-throws-when-undefined
+  (with-env {}
+    (is (thrown-with-msg? IllegalArgumentException #"Cannot open <nil> as a Reader"
+                          (sut/get-edn-file-from-env-var :no-such-var)))))

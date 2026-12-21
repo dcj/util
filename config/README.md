@@ -16,7 +16,7 @@ Read configuration from the environment and from EDN files, on [environ](https:/
 `deps.edn`:
 
 ```clojure
-{:deps {com.dcj/util-config {:mvn/version "1.1.0"}}}
+{:deps {com.dcj/util-config {:mvn/version "1.1.1"}}}
 ```
 
 ## Usage

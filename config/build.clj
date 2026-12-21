@@ -8,7 +8,7 @@
 
 (def ^:private config
   {:lib 'com.dcj/util-config
-   :version "1.1.0"
+   :version "1.1.1"
    :description "Read configuration from the environment and from EDN files"
    :subdir "config"})
 
