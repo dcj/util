@@ -11,7 +11,7 @@ Notable changes to [`com.dcj/util-time`](https://clojars.org/com.dcj/util-time).
 
 ### Changed
 
-- The coordinate is now `com.dcj/util-time`, published to Clojars. It was `com.dcj.util/time`, published to a private repository that replaces an already-published release silently rather than refusing it, so a version number there was never a fixed set of bytes.
+- The coordinate is now `com.dcj/util-time`, published to Clojars. It was `com.dcj.util/time`, published only to a private repository that no consumer could resolve without credentials.
 - Release tags are now qualified by artifact, `util-time/v2.4.0`. The unqualified `v2.0.0` through `v2.3.0` tags are this library's and are kept.
 
 ### Added
